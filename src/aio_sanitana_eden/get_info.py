@@ -8,7 +8,17 @@ from .protocols import _QueuedDatagramProtocol
 
 @dataclass(kw_only=True)
 class SanitanaEdenInfo:
-    """Reprensents info on a Sanitana Eden."""
+    """Represents info on a Sanitana Eden.
+
+    Attributes:
+        mac_used (str | None): MAC address used by the device.
+        model (str | None): Model identifier of the device.
+        protocol (str | None): Network protocol used.
+        mode (str | None): Network mode (e.g., TCP/UDP).
+        port (int | None): Network port number.
+        mac_ap (str | None): MAC address of the access point.
+        mac_sta (str | None): MAC address of the station.
+    """
 
     mac_used: str | None = None
     model: str | None = None
@@ -55,12 +65,15 @@ async def async_get_info(host: str) -> SanitanaEdenInfo:
                     async with asyncio.timeout(0.1):
                         await protocol.send(b"+ok")
                         await protocol.receive()
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     pass
                 if data := _parse(*await protocol.send_receive(b"AT+NETP\r")):
                     result.protocol = data[0]
                     result.mode = data[1]
-                    result.port = int(data[2])
+                    try:
+                        result.port = int(data[2])
+                    except (ValueError, TypeError):
+                        result.port = None
                 if data := _parse(*await protocol.send_receive(b"AT+WAMAC\r")):
                     result.mac_ap = data[0]
                 if data := _parse(*await protocol.send_receive(b"AT+WSMAC\r")):
