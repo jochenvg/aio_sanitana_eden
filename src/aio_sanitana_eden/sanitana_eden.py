@@ -349,6 +349,8 @@ class SanitanaEdenSteam:
     def __init__(self, se: SanitanaEden):
         """Initialize."""
         self._se = se
+        self._duration: int = 10
+        self._temperature: int = 35
 
     @property
     def is_on(self) -> bool:
@@ -359,18 +361,36 @@ class SanitanaEdenSteam:
         )
 
     @property
-    def temperature(self) -> float:
-        """Return the temperature in degrees Celcius of the steam program."""
+    def current_temperature(self) -> float:
+        """Return the current temperature in degrees Celcius of the steam program."""
         return float(self._se._state.steam_temperature)
+
+    @property
+    def temperature(self) -> float:
+        """Return the target temperature in degrees Celcius of the steam program."""
+        return float(self._temperature)
 
     @property
     def remaining(self) -> float:
         """Fraction (0.0 to 1.0) of steam program still remaining, counting down from 1024."""
         return float(self._se._state.steam_remaining) / 1024.0
 
-    async def async_turn_on(self, temperature: float, minutes: float) -> None:
+    @property
+    def duration(self) -> float:
+        """Return the duration in minutes of the steam program."""
+        return float(self._duration)
+
+    async def async_set_duration(self, duration: float) -> None:
+        """Set the duration in minutes of the steam program."""
+        self._duration = int(duration)
+
+    async def async_set_temperature(self, temperature: float) -> None:
+        """Set the target temperature in degrees Celcius of the steam program."""
+        self._temperature = int(temperature)
+
+    async def async_turn_on(self) -> None:
         """Turn on steam generator."""
-        await self._se._write(b"n", int(temperature), int(minutes))
+        await self._se._write(b"n", self._temperature, self._duration)
 
     async def async_turn_off(self) -> None:
         """Turn steam generator off."""

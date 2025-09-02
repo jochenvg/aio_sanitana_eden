@@ -1,6 +1,6 @@
 [project]
 name = "aio_sanitana_eden"
-version = "0.0.12"
+version = "0.0.13"
 authors = [
   { name="Jochen Van Guyse", email="jochen@vanguyse.net" },
 ]
