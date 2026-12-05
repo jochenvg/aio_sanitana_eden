@@ -14,9 +14,18 @@ STATUS = {
     b"AT+WMODE\r": b"+ok=AP\r\n\r\n",
     b"AT+WSSSID\r": b"+ok=\r\n\r\n",
     b"AT+WSLK\r": b"+ok=Disconnected\r\n\r\n",
+    b"AT+WSLQ\r": b"+ok=Disconnected\r\n\r\n",
     b"AT+WANN\r": b"+ok=DHCP,0.0.0.0,0.0.0.0,0.0.0.0\r\n\r\n",
+    b"AT+WAP\r": b"+ok=11BGN,USR-WIFI232,CH1\r\n\r\n",
     b"AT+MDCH\r": b"+ok=off\r\n\r\n",
 }
+
+
+SCAN_PARTS = [
+    b"+ok=\r\nCh,SSID,BSSID,Security,Indicator\r\n",
+    b"11,home,aa:bb:cc:dd:ee:ff,WPA2PSKAES,40\r\n",
+    b"6,neighbour,11:22:33:44:55:66,WPA2PSKAES,15\r\n\r\n",
+]
 
 
 class FakeModule(asyncio.DatagramProtocol):
@@ -38,6 +47,11 @@ class FakeModule(asyncio.DatagramProtocol):
             return
         elif self.reject and data.startswith(self.reject):
             reply = b"+ERR=-4\r\n\r\n"
+        elif data == b"AT+WSCAN\r":
+            # A long answer arriving in several datagrams.
+            for part in SCAN_PARTS:
+                self.transport.sendto(part, addr)
+            return
         elif data in STATUS:
             reply = STATUS[data]
         elif data == b"AT+Z\r" and not self.answer_z:
@@ -71,10 +85,29 @@ async def test_status(module):
         "WMODE": "AP",
         "WSSSID": "",
         "WSLK": "Disconnected",
+        "WSLQ": "Disconnected",
         "WANN": "DHCP,0.0.0.0,0.0.0.0,0.0.0.0",
+        "WAP": "11BGN,USR-WIFI232,CH1",
         "MDCH": "off",
     }
-    assert not any(b"WSKEY" in d for d in module.received)
+    assert not any(b"WSKEY" in d or b"WAKEY" in d for d in module.received)
+    assert not any(b"WSCAN" in d for d in module.received)
+
+
+async def test_status_with_scan_collects_all_parts(module):
+    status = await async_get_wifi_status("127.0.0.1", scan=True)
+    assert status["WSCAN"].splitlines() == [
+        "Ch,SSID,BSSID,Security,Indicator",
+        "11,home,aa:bb:cc:dd:ee:ff,WPA2PSKAES,40",
+        "6,neighbour,11:22:33:44:55:66,WPA2PSKAES,15",
+    ]
+
+
+async def test_status_tolerates_unsupported_command(module):
+    module.reject = b"AT+MDCH"
+    status = await async_get_wifi_status("127.0.0.1")
+    assert status["MDCH"].startswith("error:")
+    assert status["WMODE"] == "AP"
 
 
 async def test_configure_sends_sequence(module):
