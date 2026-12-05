@@ -1,7 +1,17 @@
 """Asyncio protocols."""
 
-from asyncio import DatagramProtocol, DatagramTransport, Future, Queue, TaskGroup
-from typing import Any, NoReturn
+import logging
+from asyncio import (
+    BaseTransport,
+    DatagramProtocol,
+    DatagramTransport,
+    Future,
+    Queue,
+    TaskGroup,
+)
+from typing import Any, cast
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class _QueuedDatagramProtocol(DatagramProtocol):
@@ -19,8 +29,8 @@ class _QueuedDatagramProtocol(DatagramProtocol):
 
         self._tg: TaskGroup = tg
         self._disconnect: Future = disconnect
-        self._send_queue = Queue()
-        self._receive_queue = Queue()
+        self._send_queue: Queue[tuple[bytes, tuple[str | Any, int] | None]] = Queue()
+        self._receive_queue: Queue[tuple[bytes, tuple[str | Any, int]]] = Queue()
         self._sender_task = tg.create_task(self._run_sender())
 
     async def send(
@@ -47,22 +57,23 @@ class _QueuedDatagramProtocol(DatagramProtocol):
             self._transport.sendto(message, addr)
             self._send_queue.task_done()
 
-    def connection_made(self, transport: DatagramTransport) -> None:
+    def connection_made(self, transport: BaseTransport) -> None:
         """Call when a connection is made."""
-        self._transport = transport
+        self._transport = cast(DatagramTransport, transport)
 
     def datagram_received(self, data: bytes, addr: tuple[str | Any, int]) -> None:
         """Call when a datagram is received."""
         self._receive_queue.put_nowait((data, addr))
 
-    def error_received(self, exc: Exception) -> NoReturn:
+    def error_received(self, exc: Exception) -> None:
         """Call when a send or receive operation receives an OSError."""
-        raise exc
+        _LOGGER.debug("Datagram error: %r", exc)
 
-    def connection_lost(self, exc: Exception) -> NoReturn:
+    def connection_lost(self, exc: Exception | None) -> None:
         """Call when a connection is lost or closed."""
-
         self._sender_task.cancel()
-        self._disconnect.set_result(True)
-        if exc is not None:
-            raise exc
+        if not self._disconnect.done():
+            if exc is None:
+                self._disconnect.set_result(True)
+            else:
+                self._disconnect.set_exception(exc)
