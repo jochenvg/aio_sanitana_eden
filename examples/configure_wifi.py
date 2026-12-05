@@ -2,7 +2,7 @@
 
 Run this from a machine joined to the shower's own WiFi network.
 
-    python configure_wifi.py status
+    python configure_wifi.py status [--scan]
     python configure_wifi.py join --credentials wifi.txt
 
 The credentials file has the SSID on the first line and the password on the
@@ -44,11 +44,18 @@ async def main() -> None:
     parser.add_argument("command", choices=["status", "join"])
     parser.add_argument("--host", default=DEFAULT_AP_HOST)
     parser.add_argument("--credentials", type=Path)
+    parser.add_argument(
+        "--scan", action="store_true", help="status: also list visible networks"
+    )
     args = parser.parse_args()
     try:
         if args.command == "status":
-            for key, value in (await async_get_wifi_status(args.host)).items():
-                print(f"{key:7} {value}")
+            status = await async_get_wifi_status(args.host, scan=args.scan)
+            for key, value in status.items():
+                lines = value.splitlines() or [""]
+                print(f"{key:7} {lines[0]}")
+                for line in lines[1:]:
+                    print(f"{'':7} {line}")
         else:
             ssid, password = credentials(args.credentials)
             await async_configure_wifi(ssid, password, args.host)

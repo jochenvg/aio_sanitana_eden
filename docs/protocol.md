@@ -44,28 +44,52 @@ handshake above:
 | `AT+WMODE=APSTA\r` | Join the home network *and* keep the module's own AP |
 | `AT+Z\r` | Restart the module (it may not answer) |
 
-`async_configure_wifi()` sends exactly this; `async_get_wifi_status()` reads
-`WMODE`, `WSSSID`, `WSLK` (link status), `WANN` (IP settings) and `MDCH`
-without touching anything (it never reads `WSKEY`, which returns the password).
-`examples/configure_wifi.py` wraps both for the command line.
+`async_configure_wifi()` sends exactly this. `async_get_wifi_status()` only
+reads, and never reads `WSKEY` or `WAKEY` (they return passwords):
 
-### Why the setting may not survive a power loss
+| Query | Answer |
+| -- | -- |
+| `WMODE` | `AP`, `STA` or `APSTA` |
+| `WSSSID` | Home network name the module tries to join |
+| `WSLK` | Link to the home network (connected AP, or `Disconnected`) |
+| `WSLQ` | Link quality / signal while connected |
+| `WANN` | IP settings on the home-network side |
+| `WAP` | The module's own AP, including its channel |
+| `MDCH` | Automatic fallback to AP-only mode |
+| `WSCAN` | (with `scan=True`) networks the module can see, with channel and signal; arrives in several datagrams and takes a few seconds |
 
-*Not yet confirmed.* Two candidates, from the module's AT command set:
+A query the module rejects is reported as `error: ...` rather than failing the
+whole status. `examples/configure_wifi.py` wraps both for the command line.
+The answer formats above come from the module's AT command set and have not
+been checked against this shower yet.
 
-- **Automatic fallback (`AT+MDCH`).** If the module can't join the home network
-  within some time it may switch back to AP-only mode. After a power cut the
-  router may boot more slowly than the shower.
-- **Factory reset at power-up.** The shower's controller may reset the module.
-  `AT+CFGTF` copies the current settings into the factory defaults so they
-  survive that; it overwrites the factory defaults, so only use it once this is
-  confirmed.
+### Diagnosing a failed rejoin after a power loss
 
-To tell them apart, run `configure_wifi.py status` the next time the shower is
-on its own AP, before rejoining it: if `WSSSID` still shows the home network and
-`WMODE` is `APSTA`, the settings survived and fallback is the likely cause; if
-they are empty or `AP`, the module was reset. `AT+H` lists the exact commands
-the module supports.
+*Not yet confirmed on this shower.* In `APSTA` mode the module's own network is
+always on, so seeing it after a power cut is expected; the real question is why
+the module isn't also on the home network. Run
+`configure_wifi.py status --scan` **before** rejoining and read it like this:
+
+| What `status` shows | Likely cause | What to try |
+| -- | -- | -- |
+| `WMODE` is `APSTA`, your SSID in `WSSSID`, `WSLK` disconnected | Settings survived; joining failed. The router may have come up after the shower, or the signal is too weak. | Check the home network's signal in `WSCAN`. Rejoin, or just restart the module (`AT+Z`) once the router is up. If `MDCH` is on, consider turning it off. |
+| `WMODE` is `AP`, or `WSSSID` empty | The module lost its settings (reset at power-up). | `AT+CFGTF` copies the current settings into the factory defaults so they survive a reset. It overwrites the factory defaults, so use it only once this is confirmed. |
+| `WSLK` connected and `WANN` has an address | Joined, but at an address Home Assistant doesn't expect. | Give the module's station MAC a DHCP reservation, or use **Reconfigure** in Home Assistant. |
+
+Two more things the scan helps with:
+
+- **Signal.** The shower sits in a bathroom; a home network that shows a weak
+  signal in `WSCAN` can work during setup and fail after a restart. A closer
+  access point is the fix.
+- **Channel.** Many of these modules run AP and station on one radio, in which
+  case the module's own AP (`WAP`) normally moves to the home network's
+  channel. If `WAP` shows a different channel from the home network while
+  connected, the module doesn't follow, and fixing the router's channel (not
+  "auto") is worth trying.
+
+Also check that the home network doesn't use `192.168.1.0/24`, the module's own
+AP subnet: two interfaces on the same subnet can stop it reaching the home
+network. `AT+H` lists the commands this module supports.
 
 ## Frames (TCP)
 
