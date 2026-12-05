@@ -55,6 +55,19 @@ client reconnects automatically and marks itself unavailable meanwhile.
   35 °C and 10 minutes when it is recreated, and only take effect when the steam
   program is next started.
 
+## Rejoining the home WiFi
+
+After a power loss the shower may come back on its own WiFi only. From a machine
+joined to that network:
+
+```
+python examples/configure_wifi.py status                       # read-only
+python examples/configure_wifi.py join --credentials wifi.txt  # SSID and password on two lines
+```
+
+or call `async_configure_wifi(ssid, password)` directly. Keep the credentials
+file out of version control.
+
 ## Protocol
 
 See [docs/protocol.md](docs/protocol.md) for the frame format, commands, state
