@@ -1,7 +1,9 @@
 """Get info on a Sanitana Eden."""
 
 import asyncio
+import contextlib
 from dataclasses import dataclass
+
 from .exceptions import DeviceConnectionError
 from .protocols import _QueuedDatagramProtocol
 
@@ -30,7 +32,20 @@ class SanitanaEdenInfo:
 
 
 async def async_get_info(host: str) -> SanitanaEdenInfo:
-    """Retrieve information on a Sanitana Eden through its UDP socket."""
+    """Retrieve information on a Sanitana Eden through its UDP socket.
+
+    Raises:
+        DeviceConnectionError: if the device cannot be reached or answers badly.
+    """
+    try:
+        return await _async_get_info(host)
+    except* DeviceConnectionError as group:
+        # Errors raised inside the TaskGroup arrive wrapped in an ExceptionGroup;
+        # callers should only ever have to handle DeviceConnectionError.
+        raise group.exceptions[0] from None
+
+
+async def _async_get_info(host: str) -> SanitanaEdenInfo:
 
     result = SanitanaEdenInfo()
     loop = asyncio.get_running_loop()
@@ -65,7 +80,7 @@ async def async_get_info(host: str) -> SanitanaEdenInfo:
                     async with asyncio.timeout(0.1):
                         await protocol.send(b"+ok")
                         await protocol.receive()
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
                 if data := _parse(*await protocol.send_receive(b"AT+NETP\r")):
                     result.protocol = data[0]
@@ -83,4 +98,5 @@ async def async_get_info(host: str) -> SanitanaEdenInfo:
             raise DeviceConnectionError from e
         finally:
             transport.close()
-            await disconnect
+            with contextlib.suppress(OSError):
+                await disconnect
