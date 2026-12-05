@@ -24,11 +24,41 @@ asyncio.run(main())
 Commands raise `DeviceConnectionError` while the device is unreachable. The
 client reconnects automatically and marks itself unavailable meanwhile.
 
-## Protocol notes
+## API
 
-The shower contains a USR-WIFI232 serial bridge. State is read by polling a
-newline-terminated ASCII frame (`@<MAC><MAC0><cmd> args*&\n`) over TCP. The MAC
-fields are fixed placeholders that the device accepts.
+| Object | What it does |
+| -- | -- |
+| `async_get_info(host)` | Queries the WiFi module over UDP and returns a `SanitanaEdenInfo` (TCP `port`, `mac_ap`, `mac_sta`, `model`, ...). |
+| `SanitanaEden(host, port, reconnect_interval=30, poll_interval=2, read_timeout=None)` | Client for one shower. |
+| `await eden.async_setup()` / `await eden.async_shutdown()` | Start and stop the background connection task. |
+| `eden.add_listener(callback)` | Calls `callback()` whenever the state or availability changes. Returns a function that removes the listener. |
+| `eden.available` | `True` while connected and receiving state. |
+| `eden.state` | Last `SanitanaEdenState` (a named tuple of the 12 raw fields). |
+| `eden.radio` | `is_on`, `frequency` (MHz), `volume`; `async_turn_on/off()`, `async_set_frequency()`, `async_set_volume()`. |
+| `eden.bluetooth` | `is_on`; `async_turn_on/off()`. |
+| `eden.light` | `is_on`, `brightness` (0-255), `rgb_color`; `async_turn_on(rgb_color=..., brightness=...)`, `async_turn_off()`. |
+| `eden.steam` | `is_on`, `current_temperature`, `remaining` (fraction 0-1), `temperature` and `duration` (settings for the next program); `async_set_temperature()`, `async_set_duration()`, `async_turn_on()`, `async_turn_off()`. |
+
+### Errors
+
+- `DeviceConnectionError` is raised by `async_get_info()` when the module can't be
+  reached or answers incompletely, and by every command while the shower is not
+  connected or a send fails.
+- The background task never raises: it logs, marks the client unavailable and
+  reconnects.
+
+### Behaviour to know about
+
+- Commands return once sent. The new state arrives through the next state frame
+  (within the poll interval), so read it from a listener.
+- `steam.temperature` and `steam.duration` live only in this object. They reset to
+  35 °C and 10 minutes when it is recreated, and only take effect when the steam
+  program is next started.
+
+## Protocol
+
+See [docs/protocol.md](docs/protocol.md) for the frame format, commands, state
+fields and discovery exchange.
 
 ## Development
 
