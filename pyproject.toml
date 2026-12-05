@@ -1,6 +1,6 @@
 [project]
 name = "aio_sanitana_eden"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
   { name="Jochen Van Guyse", email="jochen@vanguyse.net" },
 ]
@@ -48,7 +48,7 @@ target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-ignore = ["E501"]
+ignore = ["E501", "ASYNC109"]
 select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "BLE"]
 
 [tool.ruff.lint.per-file-ignores]

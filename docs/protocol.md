@@ -29,6 +29,44 @@ by `\r\n`; replies to `AT` commands start with `+ok=` (success) or `+ERR=`.
 
 The whole exchange times out after 3 seconds.
 
+## Joining the home network
+
+Out of the box, and after some power losses, the module runs only its own
+access point. On that network the module is at `192.168.1.1` and still serves
+port 2000, but Home Assistant on the home network can't reach it. Joining it to
+the home WiFi takes these commands, after the `HF-A11ASSISTHREAD` / `+ok`
+handshake above:
+
+| Send | Effect |
+| -- | -- |
+| `AT+WSSSID=<SSID>\r` | Home network name |
+| `AT+WSKEY=WPA2PSK,AES,<PASSWORD>\r` | Home network security and password |
+| `AT+WMODE=APSTA\r` | Join the home network *and* keep the module's own AP |
+| `AT+Z\r` | Restart the module (it may not answer) |
+
+`async_configure_wifi()` sends exactly this; `async_get_wifi_status()` reads
+`WMODE`, `WSSSID`, `WSLK` (link status), `WANN` (IP settings) and `MDCH`
+without touching anything (it never reads `WSKEY`, which returns the password).
+`examples/configure_wifi.py` wraps both for the command line.
+
+### Why the setting may not survive a power loss
+
+*Not yet confirmed.* Two candidates, from the module's AT command set:
+
+- **Automatic fallback (`AT+MDCH`).** If the module can't join the home network
+  within some time it may switch back to AP-only mode. After a power cut the
+  router may boot more slowly than the shower.
+- **Factory reset at power-up.** The shower's controller may reset the module.
+  `AT+CFGTF` copies the current settings into the factory defaults so they
+  survive that; it overwrites the factory defaults, so only use it once this is
+  confirmed.
+
+To tell them apart, run `configure_wifi.py status` the next time the shower is
+on its own AP, before rejoining it: if `WSSSID` still shows the home network and
+`WMODE` is `APSTA`, the settings survived and fallback is the likely cause; if
+they are empty or `AP`, the module was reset. `AT+H` lists the exact commands
+the module supports.
+
 ## Frames (TCP)
 
 Both directions use newline-terminated ASCII frames:
